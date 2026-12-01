@@ -1,0 +1,61 @@
+# qt-graphkit-linuxcnc
+
+LinuxCNC HAL configurations as [qt-graphkit](https://github.com/resmond/qt-graphkit) graphs:
+Phase 4 of the qt-graphkit plan ("Graph UI Component: Design and Task List").
+
+This first part reads a configuration **from its files**, the way `halcmd -f` would build it, with
+no LinuxCNC installed and nothing executed. A later part reads a running HAL through LinuxCNC's
+`hal` module and checks the PyQt5 (2.9) / PyQt6 (master) bindings, in a LinuxCNC VM.
+
+```python
+from qt_graphkit_linuxcnc import HalSource
+
+source = HalSource.from_ini("~/linuxcnc/configs/mill/mill.ini", hallib="~/src/linuxcnc/lib/hallib")
+widget.set_source(source)  # a qt_graphkit GraphWidget
+widget.load(named="thread", params={"name": "servo-thread"})
+source.config.warnings  # what could not be read, with file:line
+```
+
+## The graph
+
+| Node | From | Example id |
+|---|---|---|
+| Module | `loadrt` / `loadusr` | `mod:pid` (label `loadrt pid`) |
+| Component | instances from `count=` / `names=` / `num_chan=`, or inferred from pin names | `inst:pid.0` |
+| Pin | pins and parameters the files mention (`net`, `setp`, `linksp`) | `pin:pid.0.Pgain` |
+| Signal | `net`, `newsig`, `sets` | `sig:Xpos-cmd` |
+| Thread | `addf` targets; motmod's `servo_period_nsec` / `base_period_nsec`; `threads` | `thr:servo-thread` |
+| Function | `addf`, in execution order | `fn:pid.0.do-pid-calcs` (label ends in `()`) |
+
+Edges: `LOADS` module→component, `HAS_PIN` component→pin, `DRIVES` pin→signal (the pin writes
+it), `FEEDS` signal→pin (the pin reads it), `LINKS` pin→signal (direction not stated, or
+`<=>`), `PROVIDES` component→function, `RUNS` thread→function (`order`, 1 = first). Every node
+has `defined_at` (`file:line`).
+
+Named queries: `overview` (components and threads, no pins), `everything`, `signal`,
+`component`, `thread`, `pin` (each with `name`).
+
+What files cannot tell, and so the graph does not claim:
+- a component's other pins (only mentioned ones appear) and pin directions where a `net` line
+  has no arrows: those come from the running HAL (the later live source);
+- Tcl HAL files (`.tcl`) are skipped with a warning.
+
+How lines are read follows LinuxCNC (referenced at `LinuxCNC/linuxcnc@187b6c4`):
+`src/hal/utils/halcmd.c` `replace_vars` (`$VAR`, `$(VAR)`, `[SECTION]KEY`, `[SECTION](KEY)`),
+`src/emc/ini/inifile.cc` (`#INCLUDE`, continuations), and the `linuxcnc` script's order of
+`[HAL]` `HALFILE`, `HALCMD`, `POSTGUI_HALFILE`.
+
+## Development
+
+```bash
+uv sync
+uv run pytest            # unit tests; plus every sample config of a LinuxCNC checkout
+                         # (~/src/linuxcnc or $LINUXCNC_SRC; skipped without one)
+uv run ruff check . && uv run ruff format --check .
+```
+
+The venv has no Qt binding (qt-graphkit leaves it to the host); to look at a configuration, run
+it from qt-graphkit-app's venv with `PYTHONPATH=~/src/qt-graphkit-linuxcnc`.
+
+Read-only by design: the cadcam-kg P0 HAL-to-Device boundary contract keeps tools out of a
+machine's realtime HAL. Licence: LGPL-2.1-or-later. No LinuxCNC source is copied here.

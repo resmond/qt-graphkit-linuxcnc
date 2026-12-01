@@ -1,0 +1,32 @@
+[project]
+name = "qt-graphkit-linuxcnc"
+version = "0.0.1"
+description = "LinuxCNC HAL configurations as qt-graphkit graphs."
+readme = "README.md"
+license = "LGPL-2.1-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Richard Esmond" }]
+requires-python = ">=3.11"
+# The HAL-file reader needs neither LinuxCNC nor Qt. A later live source (LinuxCNC's `hal`
+# module) and the PyQt5/PyQt6 checks run in a LinuxCNC VM.
+dependencies = ["qt-graphkit"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+qt-graphkit = { path = "../qt-graphkit", editable = true }
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.11"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "N"]

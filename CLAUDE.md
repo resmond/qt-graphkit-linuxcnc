@@ -1,0 +1,22 @@
+# CLAUDE.md - qt-graphkit-linuxcnc
+
+LinuxCNC HAL configurations as qt-graphkit graphs (Phase 4 of the plan in qt-graphkit's design
+doc). Read README.md.
+
+| Path | What | May import |
+|---|---|---|
+| `qt_graphkit_linuxcnc/ini.py` | LinuxCNC INI files (#INCLUDE, repeated keys) | stdlib only |
+| `qt_graphkit_linuxcnc/hal.py` | HAL files -> `HalConfig` (halcmd's commands, substitution) | stdlib, ini |
+| `qt_graphkit_linuxcnc/graph.py` | `HalConfig` -> qt_graphkit `Graph` + `TYPES` | qt_graphkit.model |
+| `qt_graphkit_linuxcnc/source.py` | `HalSource`: read-only `GraphSource`, named queries | qt_graphkit.model/.sources |
+| `tests/` | own small HAL snippets; `test_linuxcnc_configs.py` reads a LinuxCNC checkout in place | |
+
+Rules:
+- Read-only. Never write to a HAL, never run halcmd against a machine (P0 boundary contract).
+- No Qt imports in this package (the host picks the binding); GUI checks run from
+  qt-graphkit-app's venv with `PYTHONPATH` set.
+- Never copy LinuxCNC source or sample configs here; reference `LinuxCNC/linuxcnc@commit:path`.
+  Test snippets are written for the tests.
+- Follow halcmd / inifile.cc behaviour where they define it; record a deviation in README.
+- Give the user commands with `2>&1 | tee ~/claude-logs/<name>.log`.
+- Run `uv run pytest` and `uv run ruff check . && uv run ruff format --check .` before committing.
