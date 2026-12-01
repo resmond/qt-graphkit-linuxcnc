@@ -47,11 +47,19 @@ place (0.4 s, nothing copied): `.comp` files, the pin-creating calls in C/C++ (m
 iocontrol, hostmot2, pid, ...) and Python components. Pins then carry `direction` and `type`,
 every link is drawn writer -> signal -> readers (`known_by: "pin definition"`), and what HAL would
 refuse is warned about: two output pins on one signal, mixed pin types. Without a catalogue, or
-for pins it does not know (GUI panel pins: pyvcp, gladevcp, qtvcp), the arrows are the hint
-(`known_by: "net arrow"`): with `=>` the first pin writes, with `<=` the last.
+for pins it does not know, the arrows are the hint (`known_by: "net arrow"`): with `=>` the
+first pin writes, with `<=` the last.
 
-On LinuxCNC 187b6c4's 318 sample configs: 92% of pins get a direction, 86% of links that had no
-arrows get one, and no HAL-refusal warning is raised (they are all working configs).
+GUI panels make pins too, and the configuration says which panels run: `[DISPLAY] PYVCP`,
+`GLADEVCP`, `EMBED_TAB_COMMAND`, `DISPLAY = qtvcp <screen>`, and `loadusr gladevcp|qtvcp|pyvcp`
+in HAL files. Their widgets' pins come from the panel file (pyvcp XML, GtkBuilder, Qt Designer)
+and the toolkit's widget classes in the checkout (base classes included), named as each tool
+does: prefix `-c NAME`, else the file's basename (pyvcp: `pyvcp`; AXIS's GLADEVCP: `gladevcp`).
+A qtvcp screen's `<name>_handler.py` adds the pins it creates by literal name.
+
+On LinuxCNC 187b6c4's 318 sample configs: 95.8% of pins get a direction, 1.9% of links stay
+undirected, and no HAL-refusal warning is raised (they are all working configs). What is left:
+pins created under computed names (gmoccapy's message pins, some kinematics modules).
 
 ## What files cannot tell
 

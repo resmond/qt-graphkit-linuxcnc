@@ -110,6 +110,47 @@ class Thread:
 
 
 @dataclass
+class Panel:
+    """A GUI panel or screen whose widgets make pins (pyvcp, gladevcp, qtvcp)."""
+
+    kit: str  # pyvcp | gladevcp | qtvcp
+    name: str  # a file (led.xml, panel.ui) or a qtvcp screen/panel name (qtdragon)
+    prefix: str  # the HAL component name: pins are <prefix>.<widget>
+    base: Path | None  # where a relative file is
+    at: str
+    screen: bool = False  # a qtvcp screen (DISPLAY = qtvcp <name>), not a panel
+
+
+PANEL_KITS = ("pyvcp", "gladevcp", "qtvcp")
+VALUE_OPTIONS = {"-c", "-g", "-H", "-u", "-U", "-x", "-t", "-o", "-i", "-p", "-q", "-m"}
+
+
+def panel_of(words: list[str], at: str, base: Path | None, default_prefix: str | None = None):
+    """A Panel from a command line (``gladevcp -c x -x {XID} f.ui``, ``halcmd loadusr -Wn n
+    qtvcp sim_panel``); None if it runs no panel program. The component name is -c, else (as
+    gladevcp and qtvcp do) the file's basename; pyvcp's is "pyvcp"."""
+    kit_at = next((i for i, w in enumerate(words) if Path(w).name in PANEL_KITS), None)
+    if kit_at is None:
+        return None
+    kit, args = Path(words[kit_at]).name, words[kit_at + 1 :]
+    prefix, positional, i = None, [], 0
+    while i < len(args):
+        if args[i] in VALUE_OPTIONS:
+            if args[i] == "-c" and i + 1 < len(args):
+                prefix = args[i + 1]
+            i += 2
+            continue
+        if not args[i].startswith("-"):
+            positional.append(args[i])
+        i += 1
+    if not positional:
+        return None
+    name = positional[-1]
+    default = "pyvcp" if kit == "pyvcp" else (default_prefix or Path(name).stem)
+    return Panel(kit, name, prefix or default, base, at)
+
+
+@dataclass
 class HalConfig:
     name: str = ""
     files: list[str] = field(default_factory=list)  # in the order read
@@ -119,6 +160,7 @@ class HalConfig:
     signals: dict[str, Signal] = field(default_factory=dict)
     threads: dict[str, Thread] = field(default_factory=dict)
     functions: dict[str, Function] = field(default_factory=dict)
+    panels: list[Panel] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
     # ---- owners --------------------------------------------------------------------------
@@ -194,11 +236,14 @@ ROLE_OF = {"out": WRITES, "in": READS, "io": BOTH}
 
 
 def apply_pins(config: HalConfig, catalogue: PinCatalogue) -> None:
-    """Directions and types from the catalogue; roles for nets without arrows; warnings for
-    what halcmd would refuse."""
+    """Directions and types from the catalogue (GUI panels' widgets first); roles for nets
+    without arrows; warnings for what HAL would refuse."""
+    panel = _panel_pins(config, catalogue)
     for pin in config.pins.values():
         inst = config.instances.get(pin.instance) if pin.instance else None
-        info = catalogue.lookup(pin.name, pin.instance, inst.module if inst else None)
+        info = panel.get(pin.name) or catalogue.lookup(
+            pin.name, pin.instance, inst.module if inst else None
+        )
         if info is not None:
             pin.direction, pin.type, pin.defined_in = info.direction, info.type or None, info.origin
     for sig in config.signals.values():
@@ -217,6 +262,41 @@ def apply_pins(config: HalConfig, catalogue: PinCatalogue) -> None:
             config.warnings.append(f"{sig.at}: signal {sig.name} mixes pin types {sorted(types)}")
         elif types and sig.type is None:
             sig.type = types.pop()
+
+
+def find_panel(panel: Panel, root: Path | None) -> Path | None:
+    """The panel's file: as given (relative to its config), else a qtvcp screen or panel by
+    name in the config's qtvcp/ folder or the checkout's share/qtvcp/."""
+    name = Path(panel.name).expanduser()
+    candidates = [name] if name.is_absolute() else []
+    if panel.base is not None and not name.is_absolute():
+        candidates.append(panel.base / name)
+    if panel.kit == "qtvcp" and name.suffix in ("", ".ui"):
+        stem = name.stem  # "sim_panel" or "sim_panel.ui": share/qtvcp/panels/sim_panel/
+        kinds = ("screens", "panels") if panel.screen else ("panels", "screens")
+        for base in (panel.base, root / "share" if root else None):
+            if base is not None:
+                candidates += [base / "qtvcp" / k / stem / f"{stem}.ui" for k in kinds]
+                candidates.append(base / f"{stem}.ui")
+    return next((c for c in candidates if c.is_file()), None)
+
+
+def _panel_pins(config: HalConfig, catalogue: PinCatalogue) -> dict:
+    from qt_graphkit_linuxcnc.panels import panel_pins
+
+    out: dict = {}
+    if catalogue.widgets is None:
+        return out
+    for panel in config.panels:
+        path = find_panel(panel, catalogue.root)
+        if path is None:
+            config.warnings.append(f"{panel.at}: {panel.kit} panel not found: {panel.name}")
+            continue
+        try:
+            out.update(panel_pins(panel.kit, path, panel.prefix, catalogue.widgets))
+        except ValueError as exc:
+            config.warnings.append(f"{panel.at}: {exc}")
+    return out
 
 
 # ---- substitution and lines ------------------------------------------------------------
@@ -287,6 +367,7 @@ class HalReader:
         self.hallib = Path(hallib).expanduser() if hallib else None
         self.config = config or HalConfig()
         self._depth = 0
+        self._base: Path | None = ini.directory if ini is not None else None
 
     # files ----------------------------------------------------------------------------------
     def resolve(self, name: str, base: Path | None) -> Path | None:
@@ -313,11 +394,13 @@ class HalReader:
             return
         self.config.files.append(str(path))
         self._depth += 1
+        outer, self._base = self._base, path.parent
         try:
             for n, line in logical_lines(path.read_text(errors="replace")):
                 self.command(line, f"{path.name}:{n}", path.parent)
         finally:
             self._depth -= 1
+            self._base = outer
 
     # commands -------------------------------------------------------------------------------
     def command(self, line: str, at: str, base: Path | None = None) -> None:
@@ -399,6 +482,10 @@ class HalReader:
         if not rest:
             raise ValueError("no program")
         program = Path(rest[0]).name
+        if program in PANEL_KITS:
+            panel = panel_of(rest, at, self._base)
+            if panel is not None:
+                self.config.panels.append(panel)
         name = name or program
         c = self.config
         c.modules.setdefault(program, Module(program, "usr", " ".join(rest[1:]), at))
@@ -499,6 +586,22 @@ def load_ini(
     reader = HalReader(ini, env, hallib)
     reader.config.name = ini.get("EMC", "MACHINE") or ini.path.stem
     reader.config.warnings.extend(ini.warnings)
+    panels = reader.config.panels
+    where = f"{ini.path.name}:[DISPLAY]"
+    for f in ini.all("DISPLAY", "PYVCP"):
+        panels.append(Panel("pyvcp", f.strip(), "pyvcp", ini.directory, where))
+    for value in ini.all("DISPLAY", "GLADEVCP"):  # AXIS runs it as "gladevcp -c gladevcp ..."
+        panel = panel_of(["gladevcp", *split(value)], where, ini.directory, "gladevcp")
+        panels.extend([panel] if panel else [])
+    for value in ini.all("DISPLAY", "EMBED_TAB_COMMAND"):
+        panel = panel_of(split(value), where, ini.directory)
+        panels.extend([panel] if panel else [])
+    display = split(ini.get("DISPLAY", "DISPLAY") or "")
+    if display[:1] == ["qtvcp"]:
+        screen = panel_of(display, where, ini.directory)
+        if screen is not None:
+            screen.screen = True
+            panels.append(screen)
     for f in ini.all("HAL", "HALFILE"):
         reader.read_file(f.split()[0], ini.directory)
     for n, cmd in enumerate(ini.all("HAL", "HALCMD"), 1):

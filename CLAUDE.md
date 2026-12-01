@@ -6,8 +6,9 @@ doc). Read README.md.
 | Path | What | May import |
 |---|---|---|
 | `qt_graphkit_linuxcnc/ini.py` | LinuxCNC INI files (#INCLUDE, repeated keys) | stdlib only |
-| `qt_graphkit_linuxcnc/hal.py` | HAL files -> `HalConfig` (halcmd's commands, substitution) | stdlib, ini, pins |
+| `qt_graphkit_linuxcnc/hal.py` | HAL files -> `HalConfig` (halcmd's commands, substitution, panels) | stdlib, ini, pins, panels |
 | `qt_graphkit_linuxcnc/pins.py` | `PinCatalogue`: pin directions/types from a LinuxCNC checkout | stdlib only |
+| `qt_graphkit_linuxcnc/panels.py` | GUI panel pins: widget classes + panel files (pyvcp, gladevcp, qtvcp) | stdlib, pins |
 | `qt_graphkit_linuxcnc/graph.py` | `HalConfig` -> qt_graphkit `Graph` + `TYPES` | qt_graphkit.model |
 | `qt_graphkit_linuxcnc/source.py` | `HalSource`: read-only `GraphSource`, named queries | qt_graphkit.model/.sources |
 | `tests/` | own small HAL snippets; `test_linuxcnc_configs.py` reads a LinuxCNC checkout in place | |

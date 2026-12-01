@@ -25,6 +25,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 TYPES = {
     "bit": "bit",
@@ -61,6 +62,7 @@ class PinCatalogue:
     # whole pin names with a fixed first part (C sources): [(name regex, info)]
     by_name: list[tuple[re.Pattern, PinInfo]] = field(default_factory=list)
     skipped: int = 0  # C pin names that could not be placed (no fixed part, no component)
+    widgets: Any = None  # panels.WidgetClasses: GUI panel widgets (pyvcp, gladevcp, qtvcp)
 
     def lookup(self, pin: str, instance: str | None, module: str | None) -> PinInfo | None:
         found: set[PinInfo] = set()
@@ -100,6 +102,9 @@ class PinCatalogue:
             if (root / base).is_dir():
                 for f in sorted((root / base).rglob("*.py")):
                     _read_py(cat, f, root)
+        from qt_graphkit_linuxcnc.panels import WidgetClasses  # panels imports this module
+
+        cat.widgets = WidgetClasses.from_source(root)
         return cat
 
 
