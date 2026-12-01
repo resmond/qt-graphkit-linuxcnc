@@ -109,7 +109,7 @@ dev = [
 [[package]]
 name = "qt-graphkit-linuxcnc"
 version = "0.0.1"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "qt-graphkit" },
 ]

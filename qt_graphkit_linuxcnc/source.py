@@ -97,6 +97,11 @@ class HalSource:
         config.name = name or Path(next(iter(config.files), "HAL")).stem
         return cls(config)
 
+    @property
+    def warnings(self) -> list[str]:
+        """What the reader could not read, with ``file:line`` (hosts may show these)."""
+        return self.config.warnings
+
     # ---- protocol ----------------------------------------------------------------------
     def describe(self) -> SourceDescription:
         return self._description
