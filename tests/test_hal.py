@@ -179,3 +179,37 @@ def test_home_relative_paths(config_dir, monkeypatch):
     monkeypatch.setenv("HOME", str(config_dir))
     c = load_ini("~/test.ini", env={}, hallib="~/hallib")
     assert [Path(f).name for f in c.files][-2:] == ["lib.hal", "postgui.hal"]
+
+
+def test_function_named_like_its_instance(tmp_path):
+    # halcompile: a one-function component's function is the instance name (estop-latch.0)
+    (tmp_path / "a.hal").write_text(
+        "loadrt estop_latch\naddf estop-latch.0 servo-thread\nnet ok estop-latch.0.ok-out\n"
+    )
+    c = load_files([tmp_path / "a.hal"], env={})
+    assert c.functions["estop-latch.0"].instance == "estop-latch.0"
+    assert c.pins["estop-latch.0.ok-out"].instance == "estop-latch.0"
+    assert c.instances["estop-latch.0"].module == "estop_latch"
+
+
+def test_arrow_hints_chains_and_link_arrows(tmp_path):
+    (tmp_path / "a.hal").write_text(
+        "net s1 a.0.x <= b.0.y <= c.0.z\n"  # data flows right to left: c writes
+        "net s2 d.0.x => e.0.y => f.0.z\n"  # d writes
+        "linkps g.0.out => s3\n"  # halcmd drops the arrow: linkps pin sig
+        "linksp s3 <= h.0.in\n"
+    )
+    c = load_files([tmp_path / "a.hal"], env={})
+    assert c.signals["s1"].pins == {"a.0.x": READS, "b.0.y": READS, "c.0.z": WRITES}
+    assert c.signals["s2"].pins == {"d.0.x": WRITES, "e.0.y": READS, "f.0.z": READS}
+    assert set(c.signals["s3"].pins) == {"g.0.out", "h.0.in"}
+    assert "=>" not in c.signals and "<=" not in c.signals
+
+
+def test_no_module_by_loose_prefix(tmp_path):
+    (tmp_path / "a.hal").write_text(
+        "loadrt raster\nloadrt hm2_pci\nnet a raster-programmer.run\nnet b hm2_5i25.0.led\n"
+    )
+    c = load_files([tmp_path / "a.hal"], env={})
+    assert c.instances["raster-programmer"].module is None  # a Python part, not raster
+    assert c.instances["hm2_5i25.0"].module == "hm2_pci"

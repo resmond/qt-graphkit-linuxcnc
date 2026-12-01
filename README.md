@@ -10,7 +10,11 @@ no LinuxCNC installed and nothing executed. A later part reads a running HAL thr
 ```python
 from qt_graphkit_linuxcnc import HalSource
 
-source = HalSource.from_ini("~/linuxcnc/configs/mill/mill.ini", hallib="~/src/linuxcnc/lib/hallib")
+source = HalSource.from_ini(
+    "~/linuxcnc/configs/mill/mill.ini",
+    hallib="~/src/linuxcnc/lib/hallib",
+    pins="~/src/linuxcnc",  # pin directions and types from a LinuxCNC checkout (optional)
+)
 widget.set_source(source)  # a qt_graphkit GraphWidget
 widget.load(named="thread", params={"name": "servo-thread"})
 source.config.warnings  # what could not be read, with file:line
@@ -35,9 +39,24 @@ has `defined_at` (`file:line`).
 Named queries: `overview` (components and threads, no pins), `everything`, `signal`,
 `component`, `thread`, `pin` (each with `name`).
 
-What files cannot tell, and so the graph does not claim:
-- a component's other pins (only mentioned ones appear) and pin directions where a `net` line
-  has no arrows: those come from the running HAL (the later live source);
+## Pin directions (`pins=`)
+
+HAL ignores the arrows in a `net` line (halcmd removes them before running it); the pins decide.
+Given a LinuxCNC source checkout, a `PinCatalogue` reads the components' own definitions in
+place (0.4 s, nothing copied): `.comp` files, the pin-creating calls in C/C++ (motion, halui,
+iocontrol, hostmot2, pid, ...) and Python components. Pins then carry `direction` and `type`,
+every link is drawn writer -> signal -> readers (`known_by: "pin definition"`), and what HAL would
+refuse is warned about: two output pins on one signal, mixed pin types. Without a catalogue, or
+for pins it does not know (GUI panel pins: pyvcp, gladevcp, qtvcp), the arrows are the hint
+(`known_by: "net arrow"`): with `=>` the first pin writes, with `<=` the last.
+
+On LinuxCNC 187b6c4's 318 sample configs: 92% of pins get a direction, 86% of links that had no
+arrows get one, and no HAL-refusal warning is raised (they are all working configs).
+
+## What files cannot tell
+
+- a component's other pins (only mentioned ones appear): the running HAL has them (the later
+  live source);
 - Tcl HAL files (`.tcl`) are skipped with a warning.
 
 How lines are read follows LinuxCNC (referenced at `LinuxCNC/linuxcnc@187b6c4`):

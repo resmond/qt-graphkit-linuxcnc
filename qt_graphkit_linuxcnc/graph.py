@@ -11,9 +11,11 @@ and "pid.0.do-pid-calcs()" for functions, so no two labels collide in the view):
 Edges:
   LOADS     module -> instance
   HAS_PIN   instance -> pin
-  DRIVES    pin -> signal   (the pin writes the signal: "=>" / "<=" in the net line)
+  DRIVES    pin -> signal   (the pin writes the signal)
   FEEDS     signal -> pin   (the pin reads it)
-  LINKS     pin -> signal   (direction not stated in the files, or both ways: "<=>")
+  LINKS     pin -> signal   (direction unknown, or both ways: an io pin / "<=>")
+  DRIVES/FEEDS have "known_by": "net arrow" (the HAL file) or "pin definition" (the catalogue
+  built from a LinuxCNC checkout, pins.py); pins carry "direction", "type", "defined_in".
   PROVIDES  instance -> function
   RUNS      thread -> function   (property "order": 1 = runs first)
 So data reads left to right: writer pin -> signal -> reader pins.
@@ -102,7 +104,14 @@ def to_graph(config: HalConfig) -> Graph:
                     pin(p.name),
                     "HalPin",
                     p.name,
-                    _props(value=p.value, instance=p.instance, defined_at=p.at),
+                    _props(
+                        direction=p.direction,
+                        type=p.type,
+                        value=p.value,
+                        instance=p.instance,
+                        defined_at=p.at,
+                        defined_in=p.defined_in,
+                    ),
                 )
             )
             if p.instance is not None:
@@ -131,10 +140,13 @@ def to_graph(config: HalConfig) -> Graph:
                 )
             )
             for p, role in s.pins.items():
+                known = {"known_by": "net arrow" if p in s.arrows else "pin definition"}
                 if role == WRITES:
-                    g.add_edge(Edge(f"{pin(p)}>{sig(s.name)}", "DRIVES", pin(p), sig(s.name)))
+                    g.add_edge(
+                        Edge(f"{pin(p)}>{sig(s.name)}", "DRIVES", pin(p), sig(s.name), known)
+                    )
                 elif role == READS:
-                    g.add_edge(Edge(f"{sig(s.name)}>{pin(p)}", "FEEDS", sig(s.name), pin(p)))
+                    g.add_edge(Edge(f"{sig(s.name)}>{pin(p)}", "FEEDS", sig(s.name), pin(p), known))
                 else:
                     g.add_edge(
                         Edge(

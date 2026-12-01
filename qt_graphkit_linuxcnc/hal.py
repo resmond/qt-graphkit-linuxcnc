@@ -4,8 +4,9 @@ LinuxCNC (no realtime, no ``hal`` module; nothing is executed).
 What a configuration is made of (halcmd's commands, LinuxCNC 2.9 / master):
   loadrt comp [args]          a realtime module; instances from count= / names= / num_chan=
   loadusr [-W|-Wn name] prog  a userspace component
-  net sig [pin [=>|<=|<=>] pin ...]   connect pins through a signal (the arrows say which
-                              pin writes; halcmd only checks them, the pins decide)
+  net sig [pin [=>|<=|<=>] pin ...]   connect pins through a signal (halcmd drops the
+                              arrows before running it, src/hal/utils/halcmd.c A_REMOVE_ARROWS:
+                              the pins' own directions decide; arrows are only a hint here)
   linksp sig pin / linkps pin sig / unlinkp pin   older forms of net, and unlinking
   newsig sig type / delsig sig / sets sig value   signals
   setp pin-or-param value     a value (pins and parameters are both "pins" here)
@@ -15,9 +16,13 @@ Lines are substituted as halcmd does (src/hal/utils/halcmd.c, replace_vars): ``$
 ``$(VAR)``, ``[SECTION]KEY``, ``[SECTION](KEY)``; a trailing backslash continues a line and
 ``#`` starts a comment.
 
-The pins of a component are only those the files mention: without LinuxCNC there is no list
-of the pins a component creates, nor of their directions (``Pin.direction`` comes from the
-arrows only). Each item records where it was defined (``file:line``).
+The pins of a component are only those the files mention. Their directions and types come
+from a ``PinCatalogue`` (built from a LinuxCNC source checkout, ``pins.py``) when one is given:
+every pin it knows gets its real direction (arrows notwithstanding: HAL ignores them), and
+what HAL would refuse is warned about (two output pins on a signal, mixed pin types). Without
+a catalogue, or for pins it does not know, the arrows are the hint: with ``=>`` the first pin
+writes, with ``<=`` the last. Each item records where it was
+defined (``file:line``).
 
 From an INI file, ``load_ini`` reads [HAL] HALFILE (in order), HALCMD, then POSTGUI_HALFILE,
 as the ``linuxcnc`` script does. ``LIB:name`` resolves in ``hallib`` (LinuxCNC's lib/hallib).
@@ -34,6 +39,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from qt_graphkit_linuxcnc.ini import IniFile, read_ini
+from qt_graphkit_linuxcnc.pins import PinCatalogue
 
 ARROWS = ("=>", "<=", "<=>")
 WRITES, READS, BOTH, UNKNOWN = "writes", "reads", "both", "unknown"
@@ -72,6 +78,9 @@ class Pin:
     instance: str | None
     value: str | None = None  # from setp
     at: str = ""
+    direction: str | None = None  # in | out | io (pins), r | rw (parameters): the catalogue
+    type: str | None = None  # bit | float | s32 | u32 | s64 | u64 | port: the catalogue
+    defined_in: str | None = None  # the LinuxCNC source file that creates it
 
 
 @dataclass
@@ -81,6 +90,7 @@ class Signal:
     value: str | None = None  # from sets
     at: str = ""
     pins: dict[str, str] = field(default_factory=dict)  # pin name -> WRITES/READS/BOTH/UNKNOWN
+    arrows: set[str] = field(default_factory=set)  # pins whose role only the arrows gave
 
 
 @dataclass
@@ -129,21 +139,29 @@ class HalConfig:
                 self._add_instance(root, self._module_for(root), inferred=True, at=at)
                 return root
             return None
-        n = 2 if len(parts) >= 3 and parts[1].isdigit() else 1
-        prefix = ".".join(parts[:n])
+        if len(parts) == 2 and parts[1].isdigit():
+            prefix = name  # "comp.N": a one-function component's function is its instance's name
+        else:
+            n = 2 if len(parts) >= 3 and parts[1].isdigit() else 1
+            prefix = ".".join(parts[:n])
         self._add_instance(prefix, self._module_for(parts[0]), inferred=True, at=at)
         return prefix
 
     def _module_for(self, root: str) -> str | None:
         if root in self.modules:
             return root
+        for (
+            m
+        ) in self.modules:  # halcompile names instances with dashes: estop_latch -> estop-latch.0
+            if m.replace("_", "-") == root:
+                return m
         module = PREFIX_MODULE.get(root)
         if module in self.modules:
             return module
-        # hostmot2 boards (hm2_5i25.0) come from hm2_pci / hm2_eth / ... modules
-        for m in self.modules:
-            if root.startswith(m) or (m.startswith("hm2_") and root.startswith("hm2_")):
-                return m
+        # hostmot2 boards (hm2_5i25.0) come from hm2_pci / hm2_eth / ... modules. No looser
+        # prefix match: raster-programmer (a Python part) is not the raster module.
+        if root.startswith("hm2_"):
+            return next((m for m in self.modules if m.startswith("hm2_")), None)
         return None
 
     def _add_instance(self, name: str, module: str | None, inferred: bool, at: str) -> None:
@@ -169,6 +187,36 @@ class HalConfig:
         elif period_ns and not self.threads[name].period_ns:
             self.threads[name].period_ns = period_ns
         return self.threads[name]
+
+
+# ---- pin directions -------------------------------------------------------------------------
+ROLE_OF = {"out": WRITES, "in": READS, "io": BOTH}
+
+
+def apply_pins(config: HalConfig, catalogue: PinCatalogue) -> None:
+    """Directions and types from the catalogue; roles for nets without arrows; warnings for
+    what halcmd would refuse."""
+    for pin in config.pins.values():
+        inst = config.instances.get(pin.instance) if pin.instance else None
+        info = catalogue.lookup(pin.name, pin.instance, inst.module if inst else None)
+        if info is not None:
+            pin.direction, pin.type, pin.defined_in = info.direction, info.type or None, info.origin
+    for sig in config.signals.values():
+        for name in list(sig.pins):
+            known = ROLE_OF.get(config.pins[name].direction or "")
+            if known is not None:  # the pin decides, as in HAL; the arrow was only a hint
+                sig.pins[name] = known
+                sig.arrows.discard(name)
+        writers = [p for p, r in sig.pins.items() if config.pins[p].direction == "out"]
+        if len(writers) > 1:
+            config.warnings.append(
+                f"{sig.at}: signal {sig.name} has {len(writers)} output pins: {', '.join(writers)}"
+            )
+        types = {config.pins[p].type for p in sig.pins} - {None}
+        if len(types) > 1:
+            config.warnings.append(f"{sig.at}: signal {sig.name} mixes pin types {sorted(types)}")
+        elif types and sig.type is None:
+            sig.type = types.pop()
 
 
 # ---- substitution and lines ------------------------------------------------------------
@@ -360,14 +408,11 @@ class HalReader:
         sig = self.config.signal(args[0], at)
         items = args[1:]
         pins = [t for t in items if t not in ARROWS]
-        if "=>" in items:
-            first = items.index("=>")
-            before = {t for t in items[:first] if t not in ARROWS}
-            roles = {p: WRITES if p in before else READS for p in pins}
-        elif "<=" in items:
-            first = items.index("<=")
-            before = {t for t in items[:first] if t not in ARROWS}
-            roles = {p: READS if p in before else WRITES for p in pins}
+        # a hint only (HAL ignores arrows): "a => b c" a writes; "a <= b <= c" c writes
+        if "=>" in items and pins:
+            roles = {p: WRITES if i == 0 else READS for i, p in enumerate(pins)}
+        elif "<=" in items and pins:
+            roles = {p: WRITES if i == len(pins) - 1 else READS for i, p in enumerate(pins)}
         elif "<=>" in items:
             roles = dict.fromkeys(pins, BOTH)
         else:
@@ -375,17 +420,22 @@ class HalReader:
         for p, role in roles.items():
             self.config.pin(p, at)
             sig.pins[p] = role
+            if role != UNKNOWN:
+                sig.arrows.add(p)
 
     def _cmd_linksp(self, args: list[str], at: str) -> None:
+        args = [a for a in args if a not in ARROWS]  # as halcmd: "linksp sig <= pin"
         self.config.pin(args[1], at)
         self.config.signal(args[0], at).pins[args[1]] = UNKNOWN
 
     def _cmd_linkps(self, args: list[str], at: str) -> None:
+        args = [a for a in args if a not in ARROWS]
         self._cmd_linksp([args[1], args[0]], at)
 
     def _cmd_unlinkp(self, args: list[str], at: str) -> None:
         for sig in self.config.signals.values():
             sig.pins.pop(args[0], None)
+            sig.arrows.discard(args[0])
 
     def _cmd_newsig(self, args: list[str], at: str) -> None:
         sig = self.config.signal(args[0], at)
@@ -427,10 +477,13 @@ def load_files(
     ini: IniFile | None = None,
     env: Mapping[str, str] | None = None,
     hallib: str | Path | None = None,
+    pins: PinCatalogue | None = None,
 ) -> HalConfig:
     reader = HalReader(ini, env, hallib)
     for p in paths:
         reader.read_file(p)
+    if pins is not None:
+        apply_pins(reader.config, pins)
     return reader.config
 
 
@@ -438,8 +491,10 @@ def load_ini(
     path: str | Path,
     env: Mapping[str, str] | None = None,
     hallib: str | Path | None = None,
+    pins: PinCatalogue | None = None,
 ) -> HalConfig:
-    """The HAL configuration an INI file describes: HALFILEs, HALCMDs, then POSTGUI_HALFILEs."""
+    """The HAL configuration an INI file describes: HALFILEs, HALCMDs, then POSTGUI_HALFILEs;
+    with ``pins``, pin directions and types from a LinuxCNC checkout (``PinCatalogue``)."""
     ini = read_ini(path)
     reader = HalReader(ini, env, hallib)
     reader.config.name = ini.get("EMC", "MACHINE") or ini.path.stem
@@ -450,4 +505,6 @@ def load_ini(
         reader.command(cmd, f"{ini.path.name}:HALCMD {n}")
     for f in ini.all("HAL", "POSTGUI_HALFILE"):
         reader.read_file(f.split()[0], ini.directory)
+    if pins is not None:
+        apply_pins(reader.config, pins)
     return reader.config

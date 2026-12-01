@@ -27,6 +27,16 @@ from qt_graphkit.sources import (
 
 from qt_graphkit_linuxcnc.graph import PREFIX, TYPES, node_id, to_graph
 from qt_graphkit_linuxcnc.hal import HalConfig, load_files, load_ini
+from qt_graphkit_linuxcnc.pins import PinCatalogue
+
+Pins = PinCatalogue | str | Path | None  # a catalogue, or a LinuxCNC checkout to build one from
+
+
+def catalogue(pins: Pins) -> PinCatalogue | None:
+    if pins is None or isinstance(pins, PinCatalogue):
+        return pins
+    return PinCatalogue.from_source(pins)
+
 
 WIRING = frozenset({"HAS_PIN", "DRIVES", "FEEDS", "LINKS"})
 
@@ -82,8 +92,10 @@ class HalSource:
         path: str | Path,
         hallib: str | Path | None = None,
         env: Mapping[str, str] | None = None,
+        pins: Pins = None,
     ) -> HalSource:
-        return cls(load_ini(path, env, hallib))
+        """``pins``: pin directions and types from a LinuxCNC checkout (or a built catalogue)."""
+        return cls(load_ini(path, env, hallib, catalogue(pins)))
 
     @classmethod
     def from_files(
@@ -92,8 +104,9 @@ class HalSource:
         hallib: str | Path | None = None,
         env: Mapping[str, str] | None = None,
         name: str = "",
+        pins: Pins = None,
     ) -> HalSource:
-        config = load_files(paths, None, env, hallib)
+        config = load_files(paths, None, env, hallib, catalogue(pins))
         config.name = name or Path(next(iter(config.files), "HAL")).stem
         return cls(config)
 
