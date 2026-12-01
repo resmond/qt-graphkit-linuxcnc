@@ -2,10 +2,9 @@
 ``GraphSource``.
 
 The files are read once (``load_ini`` / ``load_files``); queries run on the resulting graph
-(``InMemorySource``), so expanding is instant. Read-only, by design: the P0 HAL-to-Device
-boundary contract (cadcam-kg targets/linuxcnc/docs/P0-hal-to-device.md) keeps tools out of a
-running machine's HAL, and these are files anyway. No live changes yet (a later source reads a
-running HAL through LinuxCNC's ``hal`` module).
+(``InMemorySource``), so expanding is instant. Read-only, by design: tools stay out of a
+running machine's realtime HAL, and these are files anyway. No live changes yet (a later source
+reads a running HAL through LinuxCNC's ``hal`` module).
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 # CLAUDE.md - qt-graphkit-linuxcnc
 
-LinuxCNC HAL configurations as qt-graphkit graphs (Phase 4 of the plan in qt-graphkit's design
-doc). Read README.md.
+LinuxCNC HAL configurations as qt-graphkit graphs (Phase 4 of the plan in
+`../qt-graphkit/docs/plan.md`). Read README.md.
 
 | Path | What | May import |
 |---|---|---|
@@ -14,7 +14,8 @@ doc). Read README.md.
 | `tests/` | own small HAL snippets; `test_linuxcnc_configs.py` reads a LinuxCNC checkout in place | |
 
 Rules:
-- Read-only. Never write to a HAL, never run halcmd against a machine (P0 boundary contract).
+- Read-only. Never write to a HAL, never run halcmd against a machine (tools stay out of the
+  realtime HAL).
 - No Qt imports in this package (the host picks the binding); GUI checks run from
   qt-graphkit-app's venv with `PYTHONPATH` set.
 - Never copy LinuxCNC source or sample configs here; reference `LinuxCNC/linuxcnc@commit:path`.

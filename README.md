@@ -84,5 +84,5 @@ uv run ruff check . && uv run ruff format --check .
 The venv has no Qt binding (qt-graphkit leaves it to the host); to look at a configuration, run
 it from qt-graphkit-app's venv with `PYTHONPATH=~/src/qt-graphkit-linuxcnc`.
 
-Read-only by design: the cadcam-kg P0 HAL-to-Device boundary contract keeps tools out of a
-machine's realtime HAL. Licence: LGPL-2.1-or-later. No LinuxCNC source is copied here.
+Read-only by design: tools stay out of a machine's realtime HAL (no `setp`, `net` or halcmd against
+a running machine). Licence: LGPL-2.1-or-later. No LinuxCNC source is copied here.
