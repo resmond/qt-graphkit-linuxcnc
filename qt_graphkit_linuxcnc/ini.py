@@ -38,7 +38,7 @@ class IniFile:
 
 
 def read_ini(path: str | Path) -> IniFile:
-    path = Path(path)
+    path = Path(path).expanduser()
     ini = IniFile(path)
     _parse(ini, path, [path.resolve()], None)
     return ini

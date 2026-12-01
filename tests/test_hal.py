@@ -173,3 +173,9 @@ def test_ini_include_and_continuation(tmp_path):
     assert ini.get("EXTRA", "A") == "one two"
     assert (ini.get("EXTRA", "B"), ini.get("EXTRA", "C")) == ("2", "3")
     assert ini.all("HAL", "HALFILE") == ["a", "b"]
+
+
+def test_home_relative_paths(config_dir, monkeypatch):
+    monkeypatch.setenv("HOME", str(config_dir))
+    c = load_ini("~/test.ini", env={}, hallib="~/hallib")
+    assert [Path(f).name for f in c.files][-2:] == ["lib.hal", "postgui.hal"]

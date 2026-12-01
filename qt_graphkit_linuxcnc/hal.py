@@ -236,7 +236,7 @@ class HalReader:
         if ini is not None:
             self.env.setdefault("INI_FILE_NAME", str(ini.path))
             self.env.setdefault("CONFIG_DIR", str(ini.directory))
-        self.hallib = Path(hallib) if hallib else None
+        self.hallib = Path(hallib).expanduser() if hallib else None
         self.config = config or HalConfig()
         self._depth = 0
 
