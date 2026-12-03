@@ -12,6 +12,8 @@ requires-python = ">=3.11"
 dependencies = ["qt-graphkit"]
 
 [tool.uv.sources]
+# qt-graphkit needs graphkit-core (D20); without this line uv would look for it on PyPI.
+graphkit-core = { path = "../graphkit-core", editable = true }
 qt-graphkit = { path = "../qt-graphkit", editable = true }
 
 [build-system]
