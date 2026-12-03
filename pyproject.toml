@@ -9,12 +9,12 @@ authors = [{ name = "Richard Esmond" }]
 requires-python = ">=3.11"
 # The HAL-file reader needs neither LinuxCNC nor Qt. A later live source (LinuxCNC's `hal`
 # module) and the PyQt5/PyQt6 checks run in a LinuxCNC VM.
-dependencies = ["qt-graphkit"]
+# The graph model and the GraphSource protocol, with no Qt (qt-graphkit D20).
+dependencies = ["graphkit-core"]
 
 [tool.uv.sources]
-# qt-graphkit needs graphkit-core (D20); without this line uv would look for it on PyPI.
+# Without this line uv would look for graphkit-core on PyPI.
 graphkit-core = { path = "../graphkit-core", editable = true }
-qt-graphkit = { path = "../qt-graphkit", editable = true }
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]

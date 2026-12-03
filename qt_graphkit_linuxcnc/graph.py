@@ -23,7 +23,7 @@ So data reads left to right: writer pin -> signal -> reader pins.
 
 from __future__ import annotations
 
-from qt_graphkit.model import Edge, EdgeType, Graph, Node, NodeType, TypeRegistry
+from graphkit_core.model import Edge, EdgeType, Graph, Node, NodeType, TypeRegistry
 
 from qt_graphkit_linuxcnc.hal import BOTH, READS, UNKNOWN, WRITES, HalConfig
 

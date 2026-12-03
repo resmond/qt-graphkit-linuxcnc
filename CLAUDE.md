@@ -9,8 +9,8 @@ LinuxCNC HAL configurations as qt-graphkit graphs (Phase 4 of the plan in
 | `qt_graphkit_linuxcnc/hal.py` | HAL files -> `HalConfig` (halcmd's commands, substitution, panels) | stdlib, ini, pins, panels |
 | `qt_graphkit_linuxcnc/pins.py` | `PinCatalogue`: pin directions/types from a LinuxCNC checkout | stdlib only |
 | `qt_graphkit_linuxcnc/panels.py` | GUI panel pins: widget classes + panel files (pyvcp, gladevcp, qtvcp) | stdlib, pins |
-| `qt_graphkit_linuxcnc/graph.py` | `HalConfig` -> qt_graphkit `Graph` + `TYPES` | qt_graphkit.model |
-| `qt_graphkit_linuxcnc/source.py` | `HalSource`: read-only `GraphSource`, named queries | qt_graphkit.model/.sources |
+| `qt_graphkit_linuxcnc/graph.py` | `HalConfig` -> qt_graphkit `Graph` + `TYPES` | graphkit_core.model |
+| `qt_graphkit_linuxcnc/source.py` | `HalSource`: read-only `GraphSource`, named queries | graphkit_core.model/.sources |
 | `tests/` | own small HAL snippets; `test_linuxcnc_configs.py` reads a LinuxCNC checkout in place | |
 
 Rules:

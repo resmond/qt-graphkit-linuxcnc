@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from qt_graphkit.sources import Capability, GraphEdit, GraphQuery, GraphSource, NotSupported
+from graphkit_core.sources import Capability, GraphEdit, GraphQuery, GraphSource, NotSupported
 
 from qt_graphkit_linuxcnc import HalSource
 

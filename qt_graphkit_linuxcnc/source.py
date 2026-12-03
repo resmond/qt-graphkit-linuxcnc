@@ -13,8 +13,8 @@ from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 
-from qt_graphkit.model import Subgraph
-from qt_graphkit.sources import (
+from graphkit_core.model import Subgraph
+from graphkit_core.sources import (
     Capability,
     GraphEdit,
     GraphQuery,
